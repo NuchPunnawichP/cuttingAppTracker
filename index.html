@@ -1,0 +1,491 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Cutting Tracker</title>
+    
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/react@18/umd/react.production.min.js" crossorigin></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js" crossorigin></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    
+    <style>
+        @keyframes spin { 100% { transform: rotate(360deg); } }
+        .animate-spin { animation: spin 1s linear infinite; }
+        .fade-in { animation: fadeIn 0.2s ease-in-out; }
+        @keyframes fadeIn { from { opacity: 0; transform: scale(0.95); } to { opacity: 1; transform: scale(1); } }
+        .slide-in { animation: slideIn 0.3s ease-out forwards; }
+        @keyframes slideIn { from { transform: translate(-50%, -20px); opacity: 0; } to { transform: translate(-50%, 0); opacity: 1; } }
+        
+        /* Hide scrollbar for cleaner UI but allow scrolling */
+        ::-webkit-scrollbar { width: 0px; background: transparent; }
+    </style>
+</head>
+<body class="bg-slate-950 text-slate-100 font-sans selection:bg-blue-500/30 overflow-x-hidden">
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect } = React;
+
+        // Custom Icon Components to avoid needing an external package
+        const IconBase = ({ children, size = 24, className = "" }) => (
+            <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>{children}</svg>
+        );
+        const Settings = (p) => <IconBase {...p}><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></IconBase>;
+        const Plus = (p) => <IconBase {...p}><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></IconBase>;
+        const Trash2 = (p) => <IconBase {...p}><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></IconBase>;
+        const Activity = (p) => <IconBase {...p}><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></IconBase>;
+        const RotateCcw = (p) => <IconBase {...p}><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></IconBase>;
+        const CalendarIcon = (p) => <IconBase {...p}><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></IconBase>;
+        const CheckCircle2 = (p) => <IconBase {...p}><circle cx="12" cy="12" r="10"/><path d="M8 12.5l3 3 5-6"/></IconBase>;
+        const XCircle = (p) => <IconBase {...p}><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></IconBase>;
+        const AlertCircle = (p) => <IconBase {...p}><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></IconBase>;
+        const X = (p) => <IconBase {...p}><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></IconBase>;
+        const Sparkles = (p) => <IconBase {...p}><path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/></IconBase>;
+        const Bot = (p) => <IconBase {...p}><path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/></IconBase>;
+        const Loader2 = (p) => <IconBase {...p} className={p.className + " animate-spin"}><path d="M21 12a9 9 0 1 1-6.219-8.56"/></IconBase>;
+
+        function App() {
+            // Application State
+            const [logs, setLogs] = useState([]); 
+            const [menuLibrary, setMenuLibrary] = useState({}); 
+            const [historyRecord, setHistoryRecord] = useState([]); 
+            
+            // User Settings State
+            const [targetCal, setTargetCal] = useState(2138);
+            const [targetPro, setTargetPro] = useState(150);
+            const [tempTargetCal, setTempTargetCal] = useState(2138);
+            const [tempTargetPro, setTempTargetPro] = useState(150);
+            const [userApiKey, setUserApiKey] = useState('');
+            const [tempApiKey, setTempApiKey] = useState('');
+
+            // Input States
+            const [inputName, setInputName] = useState('');
+            const [inputCal, setInputCal] = useState('');
+            const [inputPro, setInputPro] = useState('');
+            const [aiFoodInput, setAiFoodInput] = useState('');
+            
+            // UI States
+            const [isAiEstimating, setIsAiEstimating] = useState(false);
+            const [alertMsg, setAlertMsg] = useState(null);
+            const [showConfirm, setShowConfirm] = useState(false);
+            const [showSettings, setShowSettings] = useState(false);
+
+            useEffect(() => {
+                const savedLogs = JSON.parse(localStorage.getItem('cutting_dailyLogs') || '[]');
+                const savedHistory = JSON.parse(localStorage.getItem('cutting_historyRecord') || '[]');
+                const savedKey = localStorage.getItem('cutting_gemini_key') || '';
+                const savedTargetCal = localStorage.getItem('cutting_target_cal');
+                const savedTargetPro = localStorage.getItem('cutting_target_pro');
+                
+                const defaultLibrary = {
+                    "เวย์โปรตีน 1 สกู๊ป": { cal: 120, pro: 25 },
+                    "ไข่ต้ม 2 ฟอง": { cal: 140, pro: 14 }
+                };
+                const savedLibrary = JSON.parse(localStorage.getItem('cutting_menuLibrary') || JSON.stringify(defaultLibrary));
+                
+                setLogs(savedLogs);
+                setMenuLibrary(savedLibrary);
+                setHistoryRecord(savedHistory);
+                setUserApiKey(savedKey);
+                setTempApiKey(savedKey);
+                
+                if (savedTargetCal) {
+                    setTargetCal(Number(savedTargetCal));
+                    setTempTargetCal(Number(savedTargetCal));
+                }
+                if (savedTargetPro) {
+                    setTargetPro(Number(savedTargetPro));
+                    setTempTargetPro(Number(savedTargetPro));
+                }
+            }, []);
+
+            useEffect(() => {
+                localStorage.setItem('cutting_dailyLogs', JSON.stringify(logs));
+                localStorage.setItem('cutting_menuLibrary', JSON.stringify(menuLibrary));
+                localStorage.setItem('cutting_historyRecord', JSON.stringify(historyRecord));
+                localStorage.setItem('cutting_target_cal', targetCal);
+                localStorage.setItem('cutting_target_pro', targetPro);
+                localStorage.setItem('cutting_gemini_key', userApiKey);
+            }, [logs, menuLibrary, historyRecord, targetCal, targetPro, userApiKey]);
+
+            const showAlert = (msg) => {
+                setAlertMsg(msg);
+                setTimeout(() => setAlertMsg(null), 3000);
+            };
+
+            const saveSettings = () => {
+                setTargetCal(tempTargetCal);
+                setTargetPro(tempTargetPro);
+                setUserApiKey(tempApiKey);
+                setShowSettings(false);
+                showAlert('บันทึกการตั้งค่าแล้ว');
+            };
+
+            const totalCal = logs.reduce((sum, item) => sum + item.cal, 0);
+            const totalPro = logs.reduce((sum, item) => sum + item.pro, 0);
+
+            const estimateFoodWithAI = async () => {
+                if (!userApiKey) { 
+                    return showAlert('กรุณากดที่รูปฟันเฟืองเพื่อใส่ Gemini API Key ก่อนครับ'); 
+                }
+                if (!aiFoodInput.trim()) return;
+
+                setIsAiEstimating(true);
+                const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${userApiKey}`;
+
+                const prompt = `คุณคือนักโภชนาการสำหรับคนไทย ประเมินแคลอรีและโปรตีนของอาหารต่อไปนี้: "${aiFoodInput}" ให้เป็นตัวเลขแคลอรีและโปรตีน (กรัม) แบบกะประมาณที่สมเหตุสมผลที่สุด ส่งกลับเป็น JSON format เท่านั้น โดยมี key คือ name, cal, pro`;
+
+                const payload = {
+                    contents: [{ parts: [{ text: prompt }] }],
+                    generationConfig: {
+                        responseMimeType: "application/json",
+                        responseSchema: {
+                            type: "OBJECT",
+                            properties: {
+                                name: { type: "STRING" },
+                                cal: { type: "NUMBER" },
+                                pro: { type: "NUMBER" }
+                            },
+                            required: ["name", "cal", "pro"]
+                        }
+                    }
+                };
+
+                try {
+                    const response = await fetch(apiUrl, { 
+                        method: 'POST', 
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload) 
+                    });
+                    const result = await response.json();
+                    
+                    if (result.error) {
+                        throw new Error(result.error.message || 'API Error');
+                    }
+                    
+                    if (result.candidates) {
+                        const parsed = JSON.parse(result.candidates[0].content.parts[0].text);
+                        setInputName(parsed.name);
+                        setInputCal(parsed.cal);
+                        setInputPro(parsed.pro);
+                        showAlert('ดึงข้อมูลสำเร็จ! กด "บันทึกรายการ" ได้เลย');
+                    } else {
+                        throw new Error('No candidates returned');
+                    }
+                } catch (e) { 
+                    console.error(e);
+                    showAlert('เกิดข้อผิดพลาด ตรวจสอบ API Key ของคุณ หรือลองเปลี่ยนคำค้นหา'); 
+                } finally { 
+                    setIsAiEstimating(false); 
+                }
+            };
+
+            const addEntry = () => {
+                if (!inputName || !inputCal || !inputPro) return showAlert('กรุณากรอกข้อมูลให้ครบ');
+                const newEntry = { 
+                    id: Date.now(), 
+                    name: inputName, 
+                    cal: parseFloat(inputCal), 
+                    pro: parseFloat(inputPro), 
+                    time: new Date().toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' }) 
+                };
+                setLogs([...logs, newEntry]);
+                setMenuLibrary(prev => ({ ...prev, [inputName]: { cal: parseFloat(inputCal), pro: parseFloat(inputPro) } }));
+                setInputName(''); setInputCal(''); setInputPro(''); setAiFoodInput('');
+            };
+
+            const removeEntry = (id) => {
+                setLogs(logs.filter(item => item.id !== id));
+            };
+            
+            const removeFromLibrary = (e, name) => {
+                e.stopPropagation();
+                const updatedLib = { ...menuLibrary };
+                delete updatedLib[name];
+                setMenuLibrary(updatedLib);
+            };
+
+            const selectFromLibrary = (name) => {
+                const item = menuLibrary[name];
+                setInputName(name);
+                setInputCal(item.cal);
+                setInputPro(item.pro);
+            };
+
+            const executeClearDaily = () => {
+                const today = new Date().toLocaleDateString('th-TH', { 
+                    year: 'numeric', month: 'short', day: 'numeric' 
+                });
+                const isSuccess = totalCal <= targetCal && totalPro >= targetPro;
+
+                const newRecord = {
+                    date: today,
+                    cal: totalCal,
+                    pro: totalPro,
+                    success: isSuccess,
+                    timestamp: Date.now()
+                };
+
+                const updatedHistory = [newRecord, ...historyRecord].slice(0, 14); // Keep last 14 days
+                setHistoryRecord(updatedHistory);
+                setLogs([]);
+                setShowConfirm(false);
+            };
+
+            return (
+                <div className="min-h-screen flex justify-center relative bg-slate-950 w-full">
+                    
+                    {}
+                    {showSettings && (
+                        <div className="fixed inset-0 z-[60] bg-slate-950/90 flex items-center justify-center p-6 backdrop-blur-md fade-in">
+                            <div className="bg-slate-900 border border-slate-700 p-6 rounded-3xl max-w-sm w-full shadow-2xl">
+                                <div className="flex justify-between items-center mb-6">
+                                    <h3 className="text-xl font-bold flex items-center gap-2 text-blue-400">
+                                        <Settings size={20}/> การตั้งค่า
+                                    </h3>
+                                    <button onClick={() => setShowSettings(false)} className="text-slate-500 hover:text-slate-300">
+                                        <X size={20} />
+                                    </button>
+                                </div>
+                                
+                                <div className="space-y-4 mb-6">
+                                    <div>
+                                        <label className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-2 block">
+                                            Gemini API Key (สำหรับ AI)
+                                        </label>
+                                        <input 
+                                            type="password"
+                                            placeholder="AIzaSy..." 
+                                            className="w-full bg-slate-950 border border-slate-700 rounded-xl p-3 text-sm outline-none focus:border-blue-500 transition-colors"
+                                            value={tempApiKey}
+                                            onChange={(e) => setTempApiKey(e.target.value)}
+                                        />
+                                        <p className="text-[10px] text-slate-500 mt-1">
+                                            *คีย์จะถูกบันทึกไว้ในเบราว์เซอร์ของคุณเท่านั้น (ปลอดภัย ไม่ลงเซิร์ฟเวอร์)
+                                        </p>
+                                    </div>
+
+                                    <div className="flex gap-3">
+                                        <div className="flex-1">
+                                            <label className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-2 block">
+                                                เป้าหมาย Kcal
+                                            </label>
+                                            <input 
+                                                type="number"
+                                                className="w-full bg-slate-950 border border-slate-700 rounded-xl p-3 text-sm outline-none focus:border-blue-500 transition-colors"
+                                                value={tempTargetCal}
+                                                onChange={(e) => setTempTargetCal(Number(e.target.value))}
+                                            />
+                                        </div>
+                                        <div className="flex-1">
+                                            <label className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-2 block">
+                                                เป้าหมาย Protein
+                                            </label>
+                                            <input 
+                                                type="number"
+                                                className="w-full bg-slate-950 border border-slate-700 rounded-xl p-3 text-sm outline-none focus:border-emerald-500 transition-colors"
+                                                value={tempTargetPro}
+                                                onChange={(e) => setTempTargetPro(Number(e.target.value))}
+                                            />
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <button onClick={saveSettings} className="w-full bg-blue-600 hover:bg-blue-500 py-3 rounded-xl font-bold transition-colors shadow-lg shadow-blue-500/20">
+                                    บันทึกการตั้งค่า
+                                </button>
+                            </div>
+                        </div>
+                    )}
+
+                    {}
+                    {alertMsg && (
+                        <div className="fixed top-6 left-1/2 z-50 bg-slate-800 border border-slate-700 text-white px-5 py-3 rounded-2xl shadow-xl flex items-center gap-3 slide-in">
+                            <AlertCircle size={20} className="text-blue-400" /> <p className="text-sm font-semibold">{alertMsg}</p>
+                        </div>
+                    )}
+                    
+                    {showConfirm && (
+                        <div className="fixed inset-0 z-50 bg-slate-950/80 flex items-center justify-center p-4 backdrop-blur-sm fade-in">
+                            <div className="bg-slate-900 border border-slate-700 p-6 rounded-3xl max-w-sm w-full shadow-2xl">
+                                <h3 className="text-xl font-bold text-slate-100 mb-2">สรุปวันและเริ่มใหม่?</h3>
+                                <p className="text-sm text-slate-400 mb-6 leading-relaxed">ระบบจะคำนวณแคลอรีและโปรตีนของวันนี้ เพื่อบันทึกลงใน "ประวัติการ Cut" และจะทำการล้างรายการของวันนี้ทั้งหมด</p>
+                                <div className="flex gap-3">
+                                    <button onClick={() => setShowConfirm(false)} className="flex-1 py-3 rounded-xl bg-slate-800 text-slate-300 font-medium hover:bg-slate-700 transition-colors">ยกเลิก</button>
+                                    <button onClick={executeClearDaily} className="flex-1 py-3 rounded-xl bg-blue-600 text-white font-bold hover:bg-blue-500 transition-colors">บันทึกและล้าง</button>
+                                </div>
+                            </div>
+                        </div>
+                    )}
+
+                    {}
+                    <div className="w-full max-w-md pb-12 p-4">
+                        <header className="mb-6 pt-4 flex items-center justify-between">
+                            <div>
+                                <h1 className="text-3xl font-black tracking-tight text-blue-400 flex items-center gap-2">
+                                    <Activity size={28} /> CUTTING
+                                </h1>
+                            </div>
+                            <button onClick={() => {
+                                setTempApiKey(userApiKey);
+                                setTempTargetCal(targetCal);
+                                setTempTargetPro(targetPro);
+                                setShowSettings(true);
+                            }} className="p-2 bg-slate-900 rounded-xl border border-slate-800 text-slate-400 hover:text-blue-400 hover:border-blue-500/50 transition-all">
+                                <Settings size={24}/>
+                            </button>
+                        </header>
+
+                        <div className="grid grid-cols-2 gap-4 mb-6">
+                            <div className="bg-slate-900 p-5 rounded-3xl border border-slate-800 shadow-xl relative overflow-hidden">
+                                <div className="absolute top-0 right-0 p-3 opacity-10"><Activity size={48}/></div>
+                                <p className="text-xs text-slate-500 font-bold mb-2">KCAL</p>
+                                <p className={`text-3xl font-black ${totalCal > targetCal ? 'text-red-400' : 'text-white'}`}>
+                                    {Math.round(totalCal)}
+                                    <span className="text-xs text-slate-600 ml-1">/ {targetCal}</span>
+                                </p>
+                            </div>
+                            <div className="bg-slate-900 p-5 rounded-3xl border border-slate-800 shadow-xl relative overflow-hidden">
+                                <div className="absolute top-0 right-0 p-3 opacity-10"><CheckCircle2 size={48}/></div>
+                                <p className="text-xs text-slate-500 font-bold mb-2">PROTEIN</p>
+                                <p className={`text-3xl font-black ${totalPro >= targetPro ? 'text-emerald-400' : 'text-white'}`}>
+                                    {Math.round(totalPro)}
+                                    <span className="text-xs text-slate-600 ml-1">/ {targetPro}</span>
+                                </p>
+                            </div>
+                        </div>
+
+                        {}
+                        <div className="bg-slate-900 p-6 rounded-3xl border border-slate-800 mb-6 shadow-lg">
+                            <h2 className="text-sm font-bold text-slate-200 flex items-center gap-2 mb-4">
+                                <Sparkles size={18} className="text-indigo-400" /> AI ประเมินมื้ออาหาร
+                            </h2>
+                            <div className="flex gap-2">
+                                <input 
+                                    type="text"
+                                    placeholder="เช่น ข้าวมันไก่ 1 จาน..." 
+                                    className="w-full bg-slate-950 border border-slate-800 rounded-xl p-3 text-sm outline-none focus:border-indigo-500 transition-colors"
+                                    value={aiFoodInput}
+                                    onChange={(e) => setAiFoodInput(e.target.value)}
+                                    onKeyDown={(e) => e.key === 'Enter' && estimateFoodWithAI()}
+                                />
+                                <button onClick={estimateFoodWithAI} disabled={isAiEstimating} className="bg-indigo-600 hover:bg-indigo-500 disabled:bg-indigo-600/50 transition-colors px-4 rounded-xl flex items-center justify-center min-w-[56px]">
+                                    {isAiEstimating ? <Loader2 size={20}/> : <Bot size={20}/>}
+                                </button>
+                            </div>
+                            
+                            <div className="relative flex items-center gap-4 my-5">
+                                <div className="flex-1 border-t border-slate-800"></div>
+                                <span className="text-xs text-slate-500 font-medium bg-slate-900 px-2">หรือกรอกเอง</span>
+                                <div className="flex-1 border-t border-slate-800"></div>
+                            </div>
+
+                            <input 
+                                list="menu-options"
+                                placeholder="ชื่อเมนู" 
+                                className="w-full mb-3 bg-slate-950 border border-slate-800 rounded-xl p-3 text-sm outline-none focus:border-blue-500 transition-colors"
+                                value={inputName}
+                                onChange={(e) => setInputName(e.target.value)}
+                            />
+
+                            <div className="flex gap-3">
+                                <input type="number" placeholder="Kcal" className="w-1/2 bg-slate-950 border border-slate-800 rounded-xl p-3 text-sm outline-none focus:border-blue-500 transition-colors" value={inputCal} onChange={e=>setInputCal(e.target.value)}/>
+                                <input type="number" placeholder="Pro (g)" className="w-1/2 bg-slate-950 border border-slate-800 rounded-xl p-3 text-sm outline-none focus:border-blue-500 transition-colors" value={inputPro} onChange={e=>setInputPro(e.target.value)}/>
+                            </div>
+                            <button onClick={addEntry} className="w-full bg-blue-600 hover:bg-blue-500 transition-colors mt-4 py-3 rounded-xl font-bold flex items-center justify-center gap-2 shadow-lg shadow-blue-600/20">
+                                <Plus size={20}/> บันทึกรายการ
+                            </button>
+                        </div>
+
+                        {}
+                        {Object.keys(menuLibrary).length > 0 && (
+                            <div className="mb-8">
+                                <h2 className="text-xs font-bold text-slate-500 uppercase tracking-wider px-1 mb-3">คลังเมนู (แตะเพื่อเลือก)</h2>
+                                <div className="flex flex-wrap gap-2.5">
+                                    {Object.keys(menuLibrary).map(name => (
+                                        <div key={name} className="group relative bg-slate-800/80 hover:bg-slate-700 border border-slate-700 transition-all rounded-xl cursor-pointer flex items-center overflow-hidden">
+                                            <button onClick={() => selectFromLibrary(name)} className="py-2.5 px-3.5 text-left flex flex-col items-start w-full">
+                                                <span className="font-semibold text-slate-200 text-sm truncate max-w-[150px]">{name}</span>
+                                                <span className="text-[11px] font-medium text-slate-400 mt-0.5 tracking-wide">{menuLibrary[name].cal} kcal <span className="text-slate-600 mx-0.5">•</span> {menuLibrary[name].pro}g</span>
+                                            </button>
+                                            <button onClick={(e) => removeFromLibrary(e, name)} className="p-3 text-slate-500 hover:text-red-400 hover:bg-slate-600/50 transition-colors h-full flex items-center border-l border-slate-700">
+                                                <X size={14} />
+                                            </button>
+                                        </div>
+                                    ))}
+                                </div>
+                            </div>
+                        )}
+
+                        {}
+                        <div className="mb-10">
+                            <div className="flex items-end justify-between px-1 mb-4">
+                                <h2 className="text-sm font-bold text-slate-200 uppercase tracking-wide">รายการวันนี้</h2>
+                                {logs.length > 0 && (
+                                    <button onClick={() => setShowConfirm(true)} className="text-xs text-blue-400 hover:text-blue-300 flex items-center gap-1.5 font-bold bg-blue-500/10 hover:bg-blue-500/20 py-2 px-3.5 rounded-xl transition-colors">
+                                        <RotateCcw size={14} /> สรุปวัน
+                                    </button>
+                                )}
+                            </div>
+                            
+                            <div className="space-y-3">
+                                {logs.length === 0 && (
+                                    <div className="bg-slate-900/50 border border-dashed border-slate-700/50 rounded-3xl p-8 text-center text-slate-500 text-sm font-medium">ยังไม่มีรายการอาหารสำหรับวันนี้</div>
+                                )}
+                                {logs.map(item => (
+                                    <div key={item.id} className="bg-slate-900 p-4 rounded-2xl border border-slate-800 flex justify-between items-center group hover:border-slate-700 transition-colors">
+                                        <div>
+                                            <p className="font-bold text-sm text-slate-200">{item.name}</p>
+                                            <p className="text-xs text-slate-500 mt-1">{item.time} • <span className="text-blue-400 font-medium">{item.cal} kcal</span> • <span className="text-emerald-400 font-medium">{item.pro}g pro</span></p>
+                                        </div>
+                                        <button onClick={() => removeEntry(item.id)} className="text-slate-600 hover:text-red-400 p-2 bg-slate-950 rounded-xl transition-colors">
+                                            <Trash2 size={18}/>
+                                        </button>
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
+
+                        {}
+                        <div className="pt-8 border-t border-slate-800/80">
+                            <h2 className="text-sm font-bold text-slate-300 flex items-center gap-2 mb-5 uppercase tracking-wide">
+                                <CalendarIcon size={18} className="text-slate-500" /> ประวัติการ Cut (14 วันล่าสุด)
+                            </h2>
+                            <div className="space-y-3">
+                                {historyRecord.length === 0 && (
+                                    <div className="bg-slate-900/30 rounded-2xl p-6 text-center text-slate-500 text-sm font-medium border border-slate-800/50">กด "สรุปวัน" เพื่อบันทึกประวัติลงที่นี่</div>
+                                )}
+                                {historyRecord.map((record) => (
+                                    <div key={record.timestamp} className="bg-slate-900 p-4 rounded-2xl border border-slate-800 flex items-center justify-between shadow-sm">
+                                        <div className="flex items-center gap-4">
+                                            {record.success ? (
+                                                <div className="bg-emerald-500/10 p-2 rounded-full"><CheckCircle2 className="text-emerald-500" size={24} /></div>
+                                            ) : (
+                                                <div className="bg-red-500/10 p-2 rounded-full"><XCircle className="text-red-500" size={24} /></div>
+                                            )}
+                                            <div>
+                                                <p className="font-bold text-slate-200 text-sm">{record.date}</p>
+                                                <p className="text-[13px] font-medium mt-0.5 flex gap-2 items-center">
+                                                    <span className={record.cal > targetCal ? "text-red-400" : "text-slate-400"}>{Math.round(record.cal)} kcal</span>
+                                                    <span className="text-slate-700">•</span>
+                                                    <span className={record.pro < targetPro ? "text-orange-400" : "text-slate-400"}>{Math.round(record.pro)}g Pro</span>
+                                                </p>
+                                            </div>
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
+
+                    </div>
+                </div>
+            );
+        }
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
